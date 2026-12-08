@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz de Imunologia</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #1d2433; --muted: #5b6478; --line: #dde1e8;
+    --accent: #2f5bd3; --ok: #17803d; --ok-bg: #e7f6ec; --bad: #b42318; --bad-bg: #fdecea;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 16px; }
+  legend { font-weight: 600; margin-bottom: 8px; }
+  label.chk { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; cursor: pointer; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  button { font: inherit; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; padding: 10px 18px; cursor: pointer; }
+  button.ghost { background: transparent; color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid #f0b400; outline-offset: 2px; }
+  select, input[type=text] { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+  input[type=text] { width: 100%; }
+  .meta { display: flex; justify-content: space-between; color: var(--muted); font-size: .9rem; margin-bottom: 8px; flex-wrap: wrap; gap: 8px; }
+  .tag { display: inline-block; background: #eef2fb; color: var(--accent); border-radius: 999px; padding: 2px 10px; font-size: .8rem; font-weight: 600; }
+  .q { font-size: 1.15rem; font-weight: 600; margin: 8px 0 16px; }
+  .opt { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; }
+  .opt:hover { border-color: var(--accent); }
+  .opt.correct { border-color: var(--ok); background: var(--ok-bg); }
+  .opt.wrong { border-color: var(--bad); background: var(--bad-bg); }
+  .fb { border-radius: 10px; padding: 14px 16px; margin-top: 16px; }
+  .fb.ok { background: var(--ok-bg); border: 1px solid var(--ok); }
+  .fb.bad { background: var(--bad-bg); border: 1px solid var(--bad); }
+  .fb strong.t { display: block; font-size: 1.05rem; margin-bottom: 6px; }
+  .fb.ok strong.t { color: var(--ok); }
+  .fb.bad strong.t { color: var(--bad); }
+  .src { margin-top: 8px; font-size: .9rem; color: var(--muted); }
+  .src a { color: var(--accent); }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-bottom: 12px; }
+  .bar > div { height: 100%; background: var(--accent); width: 0; transition: width .2s; }
+  .hint { color: var(--muted); font-size: .9rem; }
+  .rev { border-top: 1px solid var(--line); padding: 12px 0; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Quiz de Imunologia</h1>
+  <p class="sub">Perguntas aleatórias tiradas dos PDFs desta pasta. Cada resposta indica o PDF e a página de onde vem a informação.</p>
+
+  <section id="setup" class="card">
+    <fieldset>
+      <legend>PDFs a incluir</legend>
+      <div id="srcList"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Tipos de pergunta</legend>
+      <label class="chk"><input type="checkbox" name="type" value="mc" checked> Escolha múltipla (uma resposta)</label>
+      <label class="chk"><input type="checkbox" name="type" value="multi" checked> Escolha múltipla (várias respostas)</label>
+      <label class="chk"><input type="checkbox" name="type" value="tf" checked> Verdadeiro / Falso</label>
+      <label class="chk"><input type="checkbox" name="type" value="text" checked> Resposta escrita</label>
+    </fieldset>
+    <div class="row">
+      <label for="num"><strong>Número de perguntas</strong></label>
+      <select id="num">
+        <option value="10">10</option>
+        <option value="20" selected>20</option>
+        <option value="40">40</option>
+        <option value="0">Todas</option>
+      </select>
+      <button id="start">Começar</button>
+      <button id="resetSeen" type="button" class="ghost">Esquecer perguntas vistas</button>
+    </div>
+    <p id="avail" class="hint"></p>
+  </section>
+
+  <section id="quiz" class="card hidden" aria-live="polite">
+    <div class="bar"><div id="prog"></div></div>
+    <div class="meta"><span id="count"></span><span id="score"></span></div>
+    <span id="qtype" class="tag"></span>
+    <p id="qtext" class="q"></p>
+    <form id="answerForm">
+      <div id="answers"></div>
+      <div class="row" style="margin-top:12px">
+        <button type="submit" id="check">Verificar</button>
+        <button type="button" id="next" class="hidden">Seguinte</button>
+        <button type="button" id="quit" class="ghost">Terminar</button>
+      </div>
+    </form>
+    <div id="feedback"></div>
+  </section>
+
+  <section id="result" class="card hidden">
+    <h2 id="final"></h2>
+    <div class="row"><button id="again">Novo quiz</button><button id="retryWrong" class="ghost">Repetir só as erradas</button></div>
+    <div id="review"></div>
+  </section>
+</main>
+
+<script>
+const SOURCES = {
+  A1: { file: "1AULA MBIO imuno-MAP 26.pdf", name: "1ª Aula – Células, órgãos, Ig, linfócitos, citocinas" },
+  A2: { file: "2AULA MBIO imuno-MAP 26.pdf", name: "2ª Aula – Inflamação" },
+  MB: { file: "Mestrado biomedicina.pdf", name: "Complemento, MHC e transplantação" },
+  IV: { file: "Imuno_infeçao_vacinacao.pdf", name: "Imunidade à infeção e vacinação" },
+  DI: { file: "Disfunções_imunitarias_27nov26.pdf", name: "Disfunções imunitárias" },
+  IT: { file: "Imunidade_tumoral_3dez26.pdf", name: "Imunidade tumoral" },
+  MA: { file: "Investigação em Macrófagos.pdf", name: "Investigação em macrófagos" }
+};
+
+/* Tipos: mc (a = índice certo, por omissão 0), multi (a = índices certos), tf (a = true/false),
+   text (a = respostas aceites; show = resposta mostrada). s = PDF, p = página. */
+const Q = [
+/* ---------- 1ª AULA ---------- */
+{t:"tf",s:"A1",p:12,q:"A ausência dos órgãos linfoides secundários leva à imunodeficiência.",a:false,e:"Os órgãos linfoides PRIMÁRIOS são indispensáveis (a sua ausência leva à imunodeficiência). Os SECUNDÁRIOS/terciários são dispensáveis para a sobrevivência e a sua ausência não afeta a imunidade."},
+{t:"mc",s:"A1",p:7,q:"Como são caracterizados os mecanismos da imunidade inata?",o:["Imediatos e inespecíficos","Lentos e altamente específicos","Dependentes exclusivamente de anticorpos","Exclusivos dos mamíferos"],e:"A imunidade inata é formada por compostos celulares e humorais existentes em quase toda a escala filogenética, com mecanismos imediatos e inespecíficos."},
+{t:"mc",s:"A1",p:23,q:"Que percentagem do total de leucócitos representam os neutrófilos?",o:["50–70%","1–5%","Menos de 1%","5–10%"],e:"Neutrófilos: 50–70% do total dos leucócitos; eosinófilos: 1–5%."},
+{t:"mc",s:"A1",p:28,q:"Que percentagem dos leucócitos representam os basófilos?",o:["Menos de 1%","1–5%","50–70%","10–15%"],e:"Basófilos: menos de 1% dos leucócitos. Têm grânulos com histamina, serotonina, prostaglandinas e leucotrienos e amplificam a inflamação e os processos alérgicos."},
+{t:"mc",s:"A1",p:24,q:"Como é o núcleo dos neutrófilos?",o:["Segmentado em 3–5 lóbulos","Bilobado","Grande e reniforme","Excêntrico e ovóide"],e:"Neutrófilos: 12–15 µm, núcleo segmentado em 3–5 lóbulos, com grânulos citoplasmáticos. (O núcleo bilobado é característico dos eosinófilos.)"},
+{t:"text",s:"A1",p:26,q:"Como é descrito o núcleo dos eosinófilos?",a:["bilobado","bilobulado","dois lobulos","2 lobulos"],show:"Bilobado",e:"Eosinófilos: 1–5% dos leucócitos, 12–15 µm, núcleo bilobado e grânulos grandes."},
+{t:"multi",s:"A1",p:24,q:"Quais destas são funções dos neutrófilos indicadas nos slides?",o:["Quimiotaxia","Aderência e diapedese","Fagocitose e destruição de agentes","Produção de imunoglobulinas","Ativação de linfócitos T naive"],a:[0,1,2],e:"Funções dos neutrófilos: quimiotaxia, aderência e diapedese, opsonização, fagocitose e destruição de agentes. A produção de Ig é dos plasmócitos e a ativação de T naive é exclusiva das células dendríticas."},
+{t:"mc",s:"A1",p:32,q:"Que percentagem da população linfoide representam as células NK?",o:["5 a 10%","50%","25%","90 a 95%"],e:"Células NK: 5 a 10% da população linfoide; linfócitos granulados, de maiores dimensões, na interface imunidade inata/adquirida."},
+{t:"multi",s:"A1",p:33,q:"O que caracteriza as células NK segundo os slides?",o:["Contêm perforinas e granzimas","Têm múltiplos recetores à superfície","Forte expressão de IFN-γ","Expressam BCR","Produzem anticorpos"],a:[0,1,2],e:"Células NK: contêm perforinas e granzimas, têm à superfície múltiplos recetores e forte expressão de IFN-γ e de outras citocinas."},
+{t:"multi",s:"A1",p:34,q:"Que células fazem parte do Sistema Fagocítico Mononuclear (SFM)?",o:["Monócitos","Macrófagos","Células gigantes multinucleadas","Células epitelióides","Células dendríticas","Neutrófilos","Mastócitos"],a:[0,1,2,3,4],e:"O SFM inclui monócitos, macrófagos, células gigantes multinucleadas (CGM), células epitelióides e células dendríticas."},
+{t:"text",s:"A1",p:38,q:"Como se designam os macrófagos residentes no fígado?",a:["kupffer","celulas de kupffer","kupfer"],show:"Células de Kupffer",e:"Na tabela de populações de macrófagos: fígado → células de Kupffer. Cerca de 50% dos monócitos circulantes tornam-se células de Kupffer (p. 39)."},
+{t:"mc",s:"A1",p:38,q:"Como se designam os macrófagos do tecido ósseo?",o:["Osteoclastos","Histiócitos","Células da micróglia","Células de Kupffer"],e:"Tecido conjuntivo → histiócitos; fígado → Kupffer; tecido ósseo → osteoclastos; sistema nervoso → micróglia."},
+{t:"text",s:"A1",p:38,q:"Como se designam os macrófagos do tecido conjuntivo?",a:["histiocitos","histiocito"],show:"Histiócitos",e:"Tabela de populações de macrófagos: tecido conjuntivo → histiócitos."},
+{t:"mc",s:"A1",p:39,q:"Que proporção aproximada dos monócitos circulantes se torna células de Kupffer?",o:["Cerca de 50%","Cerca de 8%","Cerca de 25%","Cerca de 90%"],e:"Cerca de 50% dos monócitos circulantes tornam-se células de Kupffer. (Cerca de 8% tornam-se macrófagos peritoneais, p. 42.)"},
+{t:"mc",s:"A1",p:40,q:"Qual o tempo médio de vida dos macrófagos alveolares e intravasculares?",o:["3 meses","3 semanas","3 dias","3 anos"],e:"Macrófagos alveolares e intravasculares: tempo médio de vida de 3 meses; localizados nas paredes alveolares e no endotélio dos capilares."},
+{t:"multi",s:"A1",p:43,q:"Que fatores quimiotáticos para o macrófago são referidos?",o:["Peptídeos N-formilados (FMLP)","Fragmento C5a do complemento","Leucotrieno B4 (LTB4)","Albumina","Transferrina"],a:[0,1,2],e:"Quimiotaxia do macrófago: peptídeos N-formilados (FMLP), fragmento C5a do complemento (anafilatoxina) e leucotrieno B4 (LTB4)."},
+{t:"mc",s:"A1",p:44,q:"Por que estímulos é ativado o macrófago M1?",o:["IFN-γ e LPS","IL-4 e IL-13","IL-10 e TGF-β","IL-5 e IgE"],e:"M1 – ativado pelo IFN-γ e LPS: potente atividade microbicida, fonte de IL-12 e ativação Th1. M2 – via alternativa: resolução da inflamação e ativação Th2."},
+{t:"tf",s:"A1",p:44,q:"Os macrófagos M2 estão associados à resolução da inflamação e à ativação da resposta efetora Th2.",a:true,e:"M2 – via alternativa de ativação: resolução da inflamação e ativação da resposta efetora das Th2; população reguladora."},
+{t:"mc",s:"A1",p:47,q:"Que população de células dendríticas produz IL-12 e ativa Th1?",o:["DC1","DC2","Plasmacíticas","Células de Langerhans"],e:"DC1 – produção de IL-12, ativam Th1. DC2 – produzem IL-6 e IL-4 e ativam Th2."},
+{t:"multi",s:"A1",p:48,q:"Em que locais NÃO estão presentes células dendríticas?",o:["Cérebro","Partes do olho","Testículos","Pele","Pulmão"],a:[0,1,2],e:"As células dendríticas estão presentes em todos os tecidos exceto no cérebro, partes do olho e testículos."},
+{t:"tf",s:"A1",p:49,q:"As células dendríticas são as únicas capazes de ativar linfócitos T naive.",a:true,e:"As células dendríticas são 100 vezes mais eficazes a apresentar o Ag do que os macrófagos e ativam as T naive (são as únicas capazes de o fazer)."},
+{t:"mc",s:"A1",p:49,q:"Quantas vezes mais eficazes que os macrófagos são as células dendríticas a apresentar o antigénio?",o:["100 vezes","10 vezes","2 vezes","1000 vezes"],e:"Segundo os slides, as células dendríticas são 100 vezes mais eficazes a apresentar o Ag que os macrófagos."},
+{t:"mc",s:"A1",p:53,q:"Após a elevação transitória do pH no fagossoma, até que valor desce o pH?",o:["3,5 a 4","6,5 a 7","1 a 2","8 a 9"],e:"Mecanismos microbicidas: elevação transitória do pH, seguida de uma descida até 3,5 a 4."},
+{t:"text",s:"A1",p:55,q:"Na explosão respiratória, que enzima converte o anião superóxido em peróxido de hidrogénio (H2O2)?",a:["sod","superoxido dismutase","superoxide dismutase"],show:"Superóxido dismutase (SOD)",e:"Esquema da explosão respiratória: a NADPH oxidase forma o anião superóxido; a SOD (superóxido dismutase) converte-o em peróxido de hidrogénio. Também em Imuno_infeçao_vacinacao.pdf, p. 12."},
+{t:"mc",s:"A1",p:56,q:"Quantos aminoácidos têm as defensinas?",o:["29 a 50","5 a 10","100 a 200","Mais de 500"],e:"Defensinas: peptídeos antimicrobianos com 29 a 50 aminoácidos, atividade antibacteriana, antifúngica e antivírica (vírus com envelope); elevada concentração nos macrófagos alveolares."},
+{t:"mc",s:"A1",p:58,q:"Qual destas é característica de um BOM antigénio?",o:["Grande (maior que 1 kDa)","Polissacarídeo simples como o amido","Lípido simples e flexível","Ácido nucleico de mamífero"],e:"Um bom antigénio é estranho, grande (> 1 kDa), complexo e estável (proteínas, carbohidratos complexos ligados a proteínas). Polissacarídeos simples, lípidos e ácidos nucleicos de mamíferos são maus antigénios (p. 59)."},
+{t:"tf",s:"A1",p:59,q:"Os lípidos são bons antigénios porque são muito difundidos e flexíveis.",a:false,e:"Os lípidos estão entre os piores antigénios: muito difundidos, de estrutura simples, flexíveis e rapidamente degradáveis."},
+{t:"multi",s:"A1",p:62,q:"Que células são indicadas como células apresentadoras de antigénio (APC)?",o:["Macrófagos","Células dendríticas","Células de Langerhans","Linfócitos B","Neutrófilos","Eritrócitos"],a:[0,1,2,3],e:"APC: macrófagos, células dendríticas, células de Langerhans e linfócitos B."},
+{t:"mc",s:"A1",p:63,q:"Em que escala de tempo atua a imunidade adaptativa, comparada com a inata?",o:["Dias (a inata atua em horas)","Horas (a inata atua em dias)","Minutos (a inata atua em semanas)","Ambas atuam em segundos"],e:"Figura do tempo de resposta: imunidade inata – horas; imunidade adaptativa – dias."},
+{t:"text",s:"A1",p:66,q:"Em que células se diferenciam os linfócitos B para produzir imunoglobulinas?",a:["plasmocitos","plasmocito","celulas plasmaticas","plasmocitos"],show:"Plasmócitos",e:"Os linfócitos B expressam o BCR e diferenciam-se em plasmócitos, responsáveis pela produção de Ig (anticorpos) = imunidade humoral."},
+{t:"mc",s:"A1",p:73,q:"Nas respostas T-independentes, qual é um exemplo de antigénio TI-1 (ativação policlonal)?",o:["LPS","Cápsulas polissacarídeas de bactérias","Partículas víricas repetitivas","Antigénios proteicos"],e:"TI-1: ativação policlonal dos linfócitos B (mitogénios), ex. LPS e ácido lipoproteico. TI-2: estruturas muito repetitivas, como cápsulas polissacarídeas e partículas víricas."},
+{t:"mc",s:"A1",p:74,q:"Nas respostas T-dependentes dos linfócitos B, o que constitui o «sinal 2»?",o:["Ligação a moléculas acessórias como a CD40","Ligação de 2 ou mais mIg ao antigénio","Ligação do LPS","Libertação de histamina"],e:"Respostas T-dependentes: ligação de 2 ou mais mIg ao Ag = sinal 1; ligação a moléculas acessórias (ex. CD40) = sinal 2. Envolvem antigénios proteicos e linfócitos B-2."},
+{t:"mc",s:"A1",p:76,q:"Em que fase da diferenciação dos linfócitos B se formam plasmócitos de vida longa, com maturação de afinidade e B de memória?",o:["Fase III","Fase I","Fase II","Fase IV"],e:"Fase I – ativação e B efetores; Fase II – plasmócitos de vida curta; Fase III – plasmócitos de vida longa com maturação de afinidade e B memória; Fase IV – estímulo dos B memória num novo encontro com o Ag."},
+{t:"mc",s:"A1",p:79,q:"O que determina o isotipo (classe) de uma imunoglobulina?",o:["A região constante da cadeia pesada","A região variável da cadeia leve","As regiões hipervariáveis","O tipo de cadeia leve (κ ou λ)"],e:"É a região constante da cadeia pesada que determina os isotipos (µ, δ, γ, ε e α → IgM, IgD, IgG, IgE e IgA)."},
+{t:"text",s:"A1",p:79,q:"Quantas classes principais de cadeias pesadas (isotipos) existem?",a:["5","cinco"],show:"5 (µ, δ, γ, ε, α)",e:"Existem 5 classes principais de cadeias pesadas: µ, δ, γ, ε e α, que determinam as classes IgM, IgD, IgG, IgE e IgA."},
+{t:"mc",s:"A1",p:81,q:"Como se designam as variações alélicas entre indivíduos da mesma espécie nas porções constantes das Ig?",o:["Alotipos","Idiotipos","Isotipos","Epítopos"],e:"Alotipos: variações alélicas dentro da mesma espécie (entre cada indivíduo) nas porções constantes. Idiotipos: especificidade associada à região variável (p. 80)."},
+{t:"mc",s:"A1",p:80,q:"Onde se localizam os idiotipos?",o:["Nas regiões hipervariáveis das cadeias leves e/ou pesadas","Na região constante da cadeia pesada","Na cadeia J","No componente secretor"],e:"Idiotipos: especificidade associada à região variável, localizados nas regiões hipervariáveis das cadeias leves e/ou pesadas. Ligações anti-idiotipo bloqueiam as interações Ag/Ac."},
+{t:"text",s:"A1",p:82,q:"Sob que forma os plasmócitos segregam a IgM?",a:["pentamerica","pentamero","pentamerica","pentameros","pentamer"],show:"Forma pentamérica",e:"A cadeia µ é a primeira a ser expressa no desenvolvimento dos B; os plasmócitos segregam IgM sob a forma pentamérica."},
+{t:"mc",s:"A1",p:82,q:"Qual é a primeira cadeia pesada a ser expressa durante o desenvolvimento dos linfócitos B?",o:["µ","γ","α","ε"],e:"A cadeia µ é a primeira a ser expressa durante o desenvolvimento dos linfócitos B."},
+{t:"tf",s:"A1",p:83,q:"A IgD é expressa por todos os linfócitos naive.",a:true,e:"IgD: expressa por todos os linfócitos naive; com a maturação dos linfócitos perde-se a expressão de IgD."},
+{t:"mc",s:"A1",p:84,q:"Qual a principal imunoglobulina das secreções (leite, saliva, lágrimas, muco)?",o:["IgA","IgG","IgM","IgE"],e:"IgA: principal Ig das secreções; forma dimérica estabilizada pela cadeia J, transportada pelo pIgR através do epitélio."},
+{t:"mc",s:"A1",p:84,q:"Que estrutura estabiliza a forma dimérica da IgA?",o:["Cadeia J","β2-microglobulina","Cadeia invariante (CLIP)","CD3"],e:"A IgA tem forma dimérica estabilizada pela cadeia J e é transportada através da barreira epitelial pelo pIgR, com o qual forma o componente secretor."},
+{t:"mc",s:"A1",p:84,q:"Que subclasse de IgA é a mais importante contra patogénios das mucosas?",o:["IgA2","IgA1","IgA3","Nenhuma, ambas são iguais"],e:"Subclasses IgA1 e IgA2: IgA1 é a mais frequente no soro, mas IgA2 é o componente mais importante contra patogénios das mucosas e resiste à maior parte das proteases bacterianas."},
+{t:"mc",s:"A1",p:85,q:"Que percentagem das Ig totais do soro corresponde à IgG?",o:["75%","10–15%","5%","50%"],e:"IgG: 75% das Ig totais do soro, linfa e líquido peritoneal; tempo de semivida de cerca de 3 semanas."},
+{t:"multi",s:"A1",p:85,q:"Que subclasses de IgG atravessam a placenta, segundo os slides?",o:["IgG1","IgG2","IgG3","IgG4"],a:[0,1,2],e:"No homem há 4 subclasses (IgG1–4); IgG1, 2 e 3 atravessam a placenta. IgG3 é a mais eficiente na ativação do complemento."},
+{t:"mc",s:"A1",p:85,q:"Qual a subclasse de IgG mais eficiente na ativação do complemento?",o:["IgG3","IgG1","IgG2","IgG4"],e:"IgG3 é a mais eficiente na ativação do complemento."},
+{t:"text",s:"A1",p:86,q:"Por que recetor a IgE se liga à membrana de mastócitos e basófilos?",a:["fceri","fc epsilon ri","fcepsilonri","fcer1","fce ri","fcεri","fc e ri"],show:"FcεRI",e:"A IgE aumenta o tempo de semivida quando ligada à membrana de basófilos ou mastócitos pelo recetor FcεRI; desencadeia desgranulação dos mastócitos."},
+{t:"tf",s:"A1",p:86,q:"A IgE é a imunoglobulina mais frequente no soro.",a:false,e:"A IgE é a MENOS frequente no soro e tem um tempo de semivida muito curto no soro. A mais abundante é a IgG (75%)."},
+{t:"multi",s:"A1",p:87,q:"Quais são funções efetoras das imunoglobulinas?",o:["Neutralização do agente","Opsonização/fagocitose","Ativação do complemento","ADCC","Seleção negativa no timo"],a:[0,1,2,3],e:"Funções efetoras das Ig: neutralização, opsonização/fagocitose, ativação do complemento, ADCC e desgranulação de mastócitos, basófilos e/ou eosinófilos."},
+{t:"mc",s:"A1",p:88,q:"Onde ocorre a hipermutação somática?",o:["Nos centros germinativos dos órgãos linfoides secundários","No timo","Na medula óssea, antes do contacto com o Ag","No fígado fetal"],e:"A hipermutação somática ocorre nos centros germinativos dos órgãos linfoides secundários, após contacto com o Ag; resulta em maturação de afinidade."},
+{t:"text",s:"A1",p:88,q:"A hipermutação somática resulta em quê (processo que aumenta ao longo do tempo após o contacto com o Ag)?",a:["maturacao de afinidade","maturacao da afinidade","afinidade"],show:"Maturação de afinidade",e:"A hipermutação somática resulta em maturação de afinidade; a resposta secundária é muito mais específica e só os linfócitos com recetores de alta afinidade sobrevivem."},
+{t:"mc",s:"A1",p:89,q:"Na comutação de isotipo (class switch), que segmento é removido?",o:["Cµ, a jusante do VDJ rearranjado","O segmento VDJ","A cadeia leve κ","A região hipervariável"],e:"Class switch: remoção do segmento Cµ a jusante do VDJ rearranjado e substituição por Cγ, Cε ou Cα, gerando IgG, IgE ou IgA. O mesmo plasmócito reconhece o mesmo Ag."},
+{t:"mc",s:"A1",p:91,q:"Que percentagem da população T circulante tem TCRαβ?",o:["90 a 95%","5 a 10%","50%","25%"],e:"TCRαβ: 90 a 95% da população circulante; TCRγδ: 5 a 10%."},
+{t:"mc",s:"A1",p:95,q:"Qual destas características é do TCR γδ (e não do αβ)?",o:["Reconhece Ag não processados, com baixa variabilidade","Liga-se exclusivamente a MHC:péptido","Necessita de processamento do antigénio","Tem variabilidade elevada"],e:"TCRγδ: Ag não processados (compostos fosfatados, lípidos de micobactérias, HSP), MHC-I sem péptido, baixa variabilidade. O αβ liga exclusivamente MHC:péptido, necessita processamento e tem variabilidade elevada."},
+{t:"text",s:"A1",p:95,q:"Com que complexo molecular o TCR tem de estar associado para constituir o «sinal 1» de ativação?",a:["cd3"],show:"CD3",e:"Os recetores TCR têm caudas intracelulares curtas e só sinalizam associados a outras moléculas; constituem o «sinal 1» em conjunto com o complexo CD3."},
+{t:"mc",s:"A1",p:98,q:"Os linfócitos T CD4+ são selecionados por que moléculas?",o:["MHC II","MHC I","CD1","BCR"],e:"CD4+ (Th) – selecionados por MHC II, cerca de 50% dos linfócitos em circulação. CD8+ (Tc) – selecionados por MHC I, cerca de 25%."},
+{t:"mc",s:"A1",p:98,q:"Que proporção aproximada dos linfócitos em circulação são CD8+?",o:["Cerca de 25%","Cerca de 50%","Cerca de 90%","Cerca de 5%"],e:"CD8+ (Tc): cerca de 25% dos linfócitos em circulação; CD4+: cerca de 50%."},
+{t:"text",s:"A1",p:98,q:"Que proteína cinase da tirosina intracelular transduz os sinais através dos co-recetores CD4 e CD8?",a:["lck"],show:"Lck",e:"CD4 e CD8 participam na transdução dos sinais de ativação através da proteína cinase da tirosina intracelular Lck."},
+{t:"mc",s:"A1",p:99,q:"Com que região do MHC II interage o domínio D1 do CD4?",o:["Região β2","Região α3","β2-microglobulina","Região α1"],e:"Interação do domínio D1 do CD4 com a região β2 do MHC II – base molecular da restrição. (O CD8α interage com a região α3 do MHC I, p. 102.)"},
+{t:"mc",s:"A1",p:102,q:"Com que região do MHC I interage a cadeia CD8α?",o:["Região α3","Região β2","Cadeia invariante","Região D1"],e:"A cadeia CD8α, pelo domínio Ig, interage com a região α3 do MHC I, constituindo a base molecular para a restrição."},
+{t:"mc",s:"A1",p:103,q:"Que forma de CD8 expressam maioritariamente os linfócitos TCRγδ e as NK?",o:["Homodímeros CD8αα","Heterodímeros CD8αβ","Monómeros CD8β","Não expressam CD8"],e:"Os linfócitos TCRαβ expressam maioritariamente heterodímeros CD8αβ; os TCRγδ e NK expressam maioritariamente homodímeros CD8αα."},
+{t:"multi",s:"A1",p:104,q:"Que características têm os linfócitos Treg CD8+ (supressores)?",o:["Ausência do recetor CD28","Expressão de uma isoforma de Foxp3","Restritos às moléculas do MHC I","Restritos ao MHC II","Produzem IgE"],a:[0,1,2],e:"Treg CD8+: inibem a proliferação de T específicos, gerados de CD8+ naive, ausência de CD28, isoforma de Foxp3, expressam recetor dos NK, restritos ao MHC I."},
+{t:"text",s:"A1",p:106,q:"Como se chama o grupo de citocinas de baixo peso molecular que afeta principalmente a quimiotaxia?",a:["quimiocinas","quimiocina","quimioquinas","chemokines"],show:"Quimiocinas",e:"Linfocinas (linfócitos), monocinas (monócitos/macrófagos), interleucinas (leucócitos → leucócitos), quimiocinas (baixo PM, sobretudo quimiotaxia)."},
+{t:"mc",s:"A1",p:106,q:"Como se designam as citocinas secretadas por monócitos e macrófagos?",o:["Monocinas","Linfocinas","Quimiocinas","Interferões"],e:"Linfocinas – secretadas pelos linfócitos; monocinas – secretadas por monócitos e macrófagos."},
+{t:"mc",s:"A1",p:107,q:"Quando uma citocina se liga a recetores da MESMA célula que a produziu, a ação é:",o:["Autócrina","Parácrina","Endócrina","Justácrina"],e:"Autócrina – recetores da mesma célula; parácrina – células na proximidade; endócrina – células distantes."},
+{t:"mc",s:"A1",p:110,q:"Duas ou mais citocinas medeiam funções similares. Que propriedade é esta?",o:["Redundância","Pleiotropismo","Sinergia","Antagonismo"],e:"Pleiotropismo – diferentes efeitos em diferentes alvos (p. 109); redundância – duas ou mais citocinas com funções similares (p. 110); sinergia – combinação de efeitos (p. 111); antagonismo – uma inibe a outra (p. 112)."},
+{t:"mc",s:"A1",p:109,q:"Uma citocina provoca diferentes efeitos biológicos em diferentes alvos. Que propriedade é esta?",o:["Pleiotropismo","Redundância","Indução em cascata","Antagonismo"],e:"Pleiotropismo: diferentes efeitos biológicos em diferentes alvos."},
+{t:"mc",s:"A1",p:113,q:"O efeito de uma citocina é ativar a produção de outras, que por sua vez induzem outras células. Que propriedade é esta?",o:["Indução em cascata","Sinergia","Redundância","Pleiotropismo"],e:"Indução em cascata: o efeito de uma citocina é a ativação da produção de outras, que por seu lado pode induzir outras células a produzir outras."},
+{t:"mc",s:"A1",p:116,q:"No trabalho sobre «cytokine storm», o tocilizumab e o siltuximab são anticorpos contra:",o:["IL-6","IL-1","IFN-γ","TNF"],e:"Terapia da cytokine storm: anti-IL-6 (tocilizumab, siltuximab), anti-IL-1 (anakinra) e anti-IFN-γ (emapalumab)."},
+{t:"mc",s:"A1",p:116,q:"Que fármaco é indicado como anti-IFN-γ no tratamento da cytokine storm?",o:["Emapalumab","Anakinra","Tocilizumab","Siltuximab"],e:"Anti-IFN-γ: emapalumab; anti-IL-1: anakinra; anti-IL-6: tocilizumab e siltuximab."},
+{t:"text",s:"A1",p:117,q:"Quantas famílias de citocinas são indicadas nos slides?",a:["6","seis"],show:"6",e:"6 famílias: IL-1, hematopoietina (classe I), interferão (classe II), TNF, IL-17 e quimiocinas. Peso molecular em geral inferior a 30 kDa."},
+{t:"mc",s:"A1",p:119,q:"O que determina as 6 categorias de quimiocinas?",o:["A posição dos resíduos de cisteína","O peso molecular","A célula produtora","O tipo de recetor JAK"],e:"Quimiocinas: 7,5–12,5 kDa, estrutura terciária restringida por pontes dissulfureto; a posição dos resíduos de cisteína determina 6 categorias."},
+{t:"text",s:"A1",p:120,q:"Que família de tirosina cinases é ativada quando a IL se liga ao recetor das classes I e II?",a:["jak","janus kinase","janus cinase","jak cinases"],show:"JAK",e:"A associação da IL ao recetor induz a associação das duas subunidades e a ativação das JAK, que leva à transcrição de genes específicos."},
+{t:"tf",s:"A1",p:30,q:"Os mastócitos têm origem na medula óssea e circulam até aos tecidos.",a:true,e:"Mastócitos: origem na medula óssea, circulam até aos tecidos, com atuação e produtos diferentes conforme o local."},
+{t:"tf",s:"A1",p:46,q:"As células epitelióides e as células gigantes multinucleadas resultam da diferenciação dos macrófagos na inflamação crónica.",a:true,e:"Células epitelióides e CGM: diferenciação dos macrófagos na inflamação crónica."},
+{t:"mc",s:"A1",p:11,q:"Como é definido «antigénio» nos slides?",o:["Toda a substância que desencadeia resposta do SI","Uma proteína produzida pelos plasmócitos","Um recetor de superfície dos linfócitos T","Uma citocina pró-inflamatória"],e:"Antigénios: toda a substância que desencadeia resposta do SI; substâncias geradoras da formação de anticorpos (antibody generation – antigen)."},
+
+/* ---------- 2ª AULA – INFLAMAÇÃO ---------- */
+{t:"multi",s:"A2",p:5,q:"Quais são sinais da inflamação indicados no esquema?",o:["Calor","Rubor","Tumor/edema","Dor","Perda de função","Hipotermia"],a:[0,1,2,3,4],e:"Sinais da inflamação no esquema: calor, rubor, tumor/edema, dor e perda de função."},
+{t:"tf",s:"A2",p:3,q:"A inflamação é constituída por um componente celular e um componente vascular.",a:true,e:"A inflamação é um processo vital de proteção, constituído por um componente celular e um componente vascular."},
+{t:"mc",s:"A2",p:8,q:"Quanto tempo dura a vasoconstrição transitória inicial na inflamação aguda?",o:["De poucos segundos até 5 minutos","15 a 30 minutos","2 a 8 horas","3 dias"],e:"Vasoconstrição transitória: de poucos segundos até 5 minutos. Vasodilatação: inicia-se após 5 minutos e dura pelo menos 15–30 minutos."},
+{t:"text",s:"A2",p:10,q:"Como se chama o plasma rico em proteínas, com densidade superior a 1020, que passa para os tecidos na inflamação?",a:["exsudado","exsudato"],show:"Exsudado",e:"Aumento da permeabilidade vascular por contração do endotélio das vénulas → passagem de plasma rico em proteínas para os tecidos: EXSUDADO (densidade superior a 1020)."},
+{t:"text",s:"A2",p:13,q:"Que órgão produz maioritariamente as proteínas da fase aguda (APR)?",a:["figado","o figado"],show:"Fígado",e:"As APR são produzidas na fase aguda da inflamação, maioritariamente pelo fígado; reconhecem padrões moleculares."},
+{t:"mc",s:"A2",p:14,q:"A proteína C reativa (CRP) pertence a que família?",o:["Pentraxinas","Selectinas","Integrinas","Defensinas"],e:"Proteína C reativa (CRP): da família das pentraxinas; ativa o complemento, promove opsonização e fagocitose, liga-se à fosfatidilserina das células em apoptose e a recetores Fc."},
+{t:"multi",s:"A2",p:14,q:"Quais destas são proteínas de fase aguda NEGATIVAS?",o:["Albumina","Transferrina","Pré-albumina","Proteína C reativa","Componente A da amilóide sérica"],a:[0,1,2],e:"Proteínas negativas: albumina, transferrina, pré-albumina, ApoAI, ApoAII, 2-HS glicoproteínas, inibidor inter-tripsina, glicoproteína rica em histidina. CRP e SAA são APR maiores."},
+{t:"mc",s:"A2",p:15,q:"Qual é a fonte mais rica de histamina?",o:["Mastócitos","Neutrófilos","Hepatócitos","Linfócitos T"],e:"A histamina está distribuída por muitos tecidos; a sua fonte mais rica são os mastócitos. Dilata arteríolas e aumenta a permeabilidade das vénulas."},
+{t:"multi",s:"A2",p:19,q:"Quais destes são fatores quimiotáticos indicados?",o:["IL-8","C5a","Leucotrieno B4","Peptídeos N-formilados","Albumina"],a:[0,1,2,3],e:"Fatores quimiotáticos: quimiocinas (IL-8, MIP-1α, RANTES…), C5a, leucotrieno B4, produtos da coagulação (peptídeo B da fibrina, trombina) e produtos bacterianos (peptídeos N-formilados)."},
+{t:"mc",s:"A2",p:21,q:"Na migração leucocitária, que moléculas medeiam o «rolling»?",o:["Selectinas","Integrinas","Imunoglobulinas","Defensinas"],e:"Migração leucocitária: selectinas → rolling; ativação de integrinas por IL → adesão estável → migração através do endotélio."},
+{t:"mc",s:"A2",p:22,q:"Que células predominam na fase aguda e são as primeiras a chegar ao local?",o:["Neutrófilos","Macrófagos","Linfócitos B","Células gigantes multinucleadas"],e:"Células da fase aguda: predominam os neutrófilos, primeiras a chegar, em grandes quantidades nos primeiros 3 dias. Os macrófagos tornam-se predominantes com o tempo (p. 23)."},
+{t:"multi",s:"A2",p:26,q:"O que caracteriza a inflamação crónica?",o:["Duração prolongada","Predominância de células mononucleadas e aparecimento de CGM","Co-dominância de fenómenos reparativos, angiogénese e fibrose","Aumento dos fenómenos exsudativos","Predomínio de neutrófilos"],a:[0,1,2],e:"Inflamação crónica: duração prolongada, agentes insidiosos, REDUÇÃO dos fenómenos exsudativos, predominância de mononucleadas e CGM, angiogénese e fibrose."},
+{t:"text",s:"A2",p:28,q:"As células gigantes multinucleadas surgem da fusão de que células?",a:["macrofagos","macrofago","celulas do sistema fagocitico mononuclear","sfm"],show:"Macrófagos (células do SFM)",e:"CGM: células com 2 ou mais núcleos que surgem por fusão de células do sistema fagocítico mononuclear (macrófagos)."},
+{t:"mc",s:"A2",p:29,q:"Que tipo de CGM foi descrito pela primeira vez na tuberculose, com núcleos organizados à periferia?",o:["CGM de Langhans","CGM de corpo estranho","Células de Kupffer","Células epitelióides"],e:"CGM de Langhans: descritas pela 1ª vez na tuberculose; núcleos monomórficos organizados à periferia. As de corpo estranho têm núcleos desorganizados (p. 30)."},
+{t:"tf",s:"A2",p:32,q:"Em tecidos com células permanentes, a reparação repõe a integridade anatómica e funcional.",a:false,e:"Tecidos com células permanentes: reposição da integridade anatómica, mas NÃO funcional (tecido de granulação, cicatriz). A reposição anatómica e funcional ocorre em tecidos com células lábeis e estáveis."},
+{t:"multi",s:"A2",p:17,q:"Que efeitos das cininas são indicados?",o:["Vasodilatação","Estímulo de terminações nervosas","Aumento da permeabilidade capilar","Contração do músculo liso","Produção de anticorpos"],a:[0,1,2,3],e:"Cininas: vasodilatação, estímulo das terminações nervosas, permeabilidade capilar e contração do músculo liso."},
+
+/* ---------- MESTRADO BIOMEDICINA (Complemento, MHC, Transplantação) ---------- */
+{t:"text",s:"MB",p:2,q:"As proteínas do complemento são denominadas de C1 a …?",a:["c9","9"],show:"C9",e:"Sistema do complemento: proteínas do soro, ligadas a recetores, com denominação de C1 a C9; importante na imunidade inata e adquirida."},
+{t:"mc",s:"MB",p:3,q:"Como se designa a capacidade de proteínas do complemento, Ig e outras proteínas revestirem antigénios para serem reconhecidos por fagócitos?",o:["Opsonização","Imunoaderência","Quimiotaxia","Fibrinólise"],e:"Opsonização – capacidade de proteínas do complemento, Ig e outras proteínas revestirem os antigénios, que serão reconhecidos pelos recetores das células fagocíticas."},
+{t:"mc",s:"MB",p:10,q:"Em que cromossoma humano se localiza o MHC?",o:["Cromossoma 6","Cromossoma 12","Cromossoma 22","Cromossoma X"],e:"MHC: cromossoma 6 no humano; loci altamente polimórficos; cada set de alelos é um haplótipo (um da mãe, outro do pai)."},
+{t:"text",s:"MB",p:10,q:"Como se chama cada conjunto (set) de alelos do MHC herdado de cada progenitor?",a:["haplotipo","haplotipos"],show:"Haplótipo",e:"Cada set de alelos é referido como um haplótipo; um indivíduo recebe um da mãe e outro do pai."},
+{t:"mc",s:"MB",p:11,q:"O MHC de classe I apresenta péptidos intracelulares (vírus, tumores) a que células?",o:["T CD8+","T CD4+","Linfócitos B","Mastócitos"],e:"MHC classe I: péptidos intracelulares (vírus e tumores) → células T CD8+. MHC classe II: péptidos extracelulares (bactérias e parasitas) → T CD4+."},
+{t:"mc",s:"MB",p:12,q:"A cadeia α do MHC I associa-se de forma não covalente a que molécula?",o:["β2-microglobulina","Cadeia invariante","Cadeia J","CD3"],e:"MHC I: expresso em praticamente todas as células nucleadas; região α associada de forma não covalente à β2-microglobulina; fenda fechada nas extremidades."},
+{t:"mc",s:"MB",p:13,q:"Quantos aminoácidos têm aproximadamente os péptidos que se ligam ao MHC de classe I?",o:["Cerca de 9","Cerca de 50","Mais de 100","Cerca de 3"],e:"O local de ligação do MHC I está fechado em cada extremidade; por isso só liga péptidos com cerca de nove aminoácidos."},
+{t:"multi",s:"MB",p:13,q:"Que proteínas transportadoras formam o heterodímero que transporta péptidos no processamento para o MHC I?",o:["TAP-1","TAP-2","CLIP","CIITA"],a:[0,1],e:"São usadas duas proteínas transportadoras: TAP-1 e TAP-2 (transportador para processamento de antigénios), que formam um heterodímero."},
+{t:"tf",s:"MB",p:14,q:"A região de ligação do MHC de classe II é aberta, por isso os péptidos podem ser mais longos.",a:true,e:"MHC II: a região de ligação não é fechada e, por essa razão, os péptidos podem ser mais longos. Expressas em macrófagos, células dendríticas e células B."},
+{t:"text",s:"MB",p:15,q:"Que cadeia impede que os endossomas com MHC II sejam transportados prematuramente para a superfície celular?",a:["clip","cadeia clip"],show:"CLIP",e:"A presença da cadeia CLIP impede que endossomas contendo MHC II sejam transportados prematuramente para a superfície. O CLIP é removido no compartimento MIIC (p. 20)."},
+{t:"mc",s:"MB",p:16,q:"Onde se localizam os genes do MHC de classe III?",o:["Entre as regiões de classe I e II no cromossoma 6","No cromossoma 12","Antes da região de classe I","No cromossoma X"],e:"Genes de classe III: entre as regiões de classe I e II no cromossoma 6; proteínas principalmente solúveis, em fluidos corporais. Componentes do complemento podem ser codificados nesta região (p. 17)."},
+{t:"text",s:"MB",p:18,q:"Que fator (class II trans-activator) é necessário para a ativação efetiva dos genes do MHC?",a:["ciita","class ii trans-activator","class ii transactivator"],show:"CIITA",e:"Para a ativação efetiva dos genes do MHC é necessária a ligação à CIITA. Doentes com BLS (Bare Lymphocyte Syndrome) têm mutações em RFX e CIITA."},
+{t:"mc",s:"MB",p:20,q:"Como se designa o acesso das moléculas de MHC I a moléculas de origem exógena, apresentando maior variedade de Ag às CD8+?",o:["Apresentação cruzada","Edição do recetor","Seleção negativa","Comutação de isotipo"],e:"As moléculas de MHC I têm acesso a endossomas com moléculas de origem exógena, apresentando maior variedade de Ag às CD8+: apresentação cruzada."},
+{t:"mc",s:"MB",p:7,q:"Quem identificou o complexo H-2 e recebeu o Prémio Nobel da Medicina em 1980?",o:["Peter Gorer e George Snell","Peter Medawar","Edward Jenner","Paul Ehrlich"],e:"Peter Gorer e George Snell identificaram grupos de genes (I–IV); o grupo II estava associado à rejeição de transplantes – Histocompatibility-2 (H-2). Nobel 1980."},
+{t:"mc",s:"MB",p:24,q:"Quem observou que enxertos de pele do próprio indivíduo eram aceites e de outros indivíduos rejeitados, em vítimas de queimaduras da 2ª Guerra Mundial?",o:["Sir Peter Medawar","George Snell","Edward Jenner","Peter Gorer"],e:"Sir Peter Medawar, nos anos 40, observou vítimas de queimaduras e postulou que o SI determina quando os enxertos são não próprios e desencadeia a rejeição."},
+{t:"mc",s:"MB",p:27,q:"Como se designa o transplante entre gémeos monozigóticos?",o:["Isotransplante","Autotransplante","Alotransplante","Xenotransplante"],e:"Autotransplante – próprio indivíduo; isotransplante – geneticamente idênticos (gémeos monozigóticos); alotransplante – mesma espécie, geneticamente diferentes; xenotransplante – espécies diferentes."},
+{t:"text",s:"MB",p:27,q:"Como se designa o transplante entre indivíduos de espécies diferentes (ex.: coração de babuíno para humano)?",a:["xenotransplante","xenotransplantacao","xenoenxerto"],show:"Xenotransplante",e:"Xenotransplante: tecido transferido entre indivíduos de espécies diferentes (ex.: coração de babuíno para um humano)."},
+{t:"multi",s:"MB",p:28,q:"Na transplantação, que antigénios HLA têm o maior impacto?",o:["HLA-B","HLA-DR","HLA-C","HLA-A"],a:[0,1],e:"Na transplantação, o maior impacto deve-se a efeitos nos antigénios HLA-B e HLA-DR."},
+{t:"tf",s:"MB",p:29,q:"A rejeição pode ocorrer mesmo entre dador e recetor HLA-idênticos, devido aos aloantigénios menores.",a:true,e:"Aloantigénios menores: péptidos de proteínas polimórficas capazes de causar rejeição; não devem ser minimizados, pois a rejeição também ocorre entre HLA-idênticos."},
+{t:"mc",s:"MB",p:36,q:"Qual o mecanismo dos inibidores da calcineurina (tacrolimo, ciclosporina)?",o:["Inibição da expressão da IL-2 pelas células T","Inibição da proliferação em resposta à IL-2","Depleção de células B por anti-CD20","Neutralização do TNF"],e:"Inibidores da calcineurina (tacrolimo e ciclosporina): inibem a expressão da IL-2 pelas células T. Antiproliferativos (MMF, azatioprina): inibem a proliferação dos T em resposta à IL-2."},
+{t:"mc",s:"MB",p:33,q:"A identificação de anticorpos do recetor que reagem com linfócitos de um potencial dador chama-se:",o:["Prova cruzada","Teste de Coombs direto","Teste da tuberculina","Reação de Griess"],e:"Testes HLA: tipagem HLA, deteção de anticorpos anti-HLA e prova cruzada – para evitar a rejeição hiperaguda."},
+
+/* ---------- IMUNIDADE À INFEÇÃO E VACINAÇÃO ---------- */
+{t:"mc",s:"IV",p:6,q:"Qual o efeito da toxina da difteria?",o:["Inibe a síntese proteica em células infetadas","Interfere com o transporte de água e iões","Inibe a transmissão neuromuscular","É um componente da parede celular"],e:"Exotoxinas: difteria – inibe a síntese proteica; cólera – interfere com o transporte de água e iões; tétano – inibe a transmissão neuromuscular. O LPS é uma endotoxina."},
+{t:"mc",s:"IV",p:6,q:"O LPS é um exemplo de:",o:["Endotoxina (componente da parede celular)","Exotoxina secretada","Superantigénio","Adjuvante de vacinas"],e:"Endotoxinas são componentes da parede celular (ex.: LPS); exotoxinas são moléculas secretadas."},
+{t:"mc",s:"IV",p:8,q:"Que via do complemento é ativada pelos peptidoglicanos de bactérias Gram+ e Gram–?",o:["Via alternativa","Via das lectinas","Via clássica","Nenhuma"],e:"Peptidoglicanos ativam a via alternativa; resíduos de manose ativam a via das lectinas."},
+{t:"mc",s:"IV",p:13,q:"Que reação catalisa a iNOS para formar NO?",o:["Conversão de arginina em citrulina","Conversão de O2 em superóxido","Conversão de H2O2 em água","Conversão de citrulina em arginina"],e:"A iNOS catalisa a conversão de arginina a citrulina, formando NO; a síntese de iNOS é induzida por TLRs e citocinas como IFN-γ."},
+{t:"text",s:"IV",p:13,q:"O NO combina-se com H2O2 ou superóxido para formar que radicais altamente tóxicos para microrganismos?",a:["peroxinitrito","peroxinitritos","radicais de peroxinitrito"],show:"Peroxinitrito",e:"O NO combina-se com H2O2 ou radicais superóxido da explosão respiratória para formar radicais de peroxinitrito, altamente tóxicos."},
+{t:"multi",s:"IV",p:17,q:"O que caracteriza as «Neutrophil extracellular traps» (NETs)?",o:["Os neutrófilos expelem DNA e componentes granulares","Formam fios onde bactérias e fungos são aprisionados e mortos","Levam à morte dos neutrófilos","São produzidas por linfócitos B"],a:[0,1,2],e:"NETs: neutrófilos expelem DNA e histonas com conteúdos granulares (lisozima, elastase, defensinas), formando fios que aprisionam bactérias e fungos; ativadas por produtos microbianos; levam à morte dos neutrófilos."},
+{t:"tf",s:"IV",p:19,q:"Na imunidade adaptativa a bactérias extracelulares, a imunidade humoral é a resposta mais importante.",a:true,e:"A imunidade humoral (IgG, IgM e IgA) é a resposta mais importante: bloqueia a infeção, elimina microrganismos e neutraliza toxinas."},
+{t:"mc",s:"IV",p:23,q:"Qual o principal subset de T CD4+ ativado contra bactérias extracelulares?",o:["Th17","Th1","Th2","Treg"],e:"Ativação de T CD4+ por antigénios proteicos microbianos → principal subset Th17 (citocinas, inflamação, ativação de macrófagos/neutrófilos e B)."},
+{t:"multi",s:"IV",p:25,q:"Que citocinas conduzem a diferenciação Th17?",o:["IL-6","IL-1","IL-23","IL-4","IL-5"],a:[0,1,2],e:"Diferenciação Th17: conduzida por IL-6, IL-1 e IL-23 (produzidas por APC); o TGF-β também a promove na presença de IL-6 e IL-1."},
+{t:"text",s:"IV",p:26,q:"Qual a principal citocina das células Th17?",a:["il-17","il17","il 17","interleucina 17","interleucina-17"],show:"IL-17",e:"Funções Th17: principal citocina IL-17, que induz inflamação rica em neutrófilos e estimula substâncias antimicrobianas."},
+{t:"multi",s:"IV",p:27,q:"Que citocinas estão elevadas no choque séptico («cytokine storm»)?",o:["TNF-α","IL-1","IL-6","IL-4"],a:[0,1,2],e:"Choque séptico: níveis elevados de TNF-α, IL-1 e IL-6, com colapso circulatório e coagulação intravascular disseminada."},
+{t:"multi",s:"IV",p:28,q:"Quais são mecanismos de evasão de bactérias extracelulares?",o:["Produção de cápsula","Variação de antigénios de superfície","Mímica molecular","Degradação de IgA","Inibição da fusão fagolisossomal"],a:[0,1,2,3],e:"Evasão de extracelulares: cápsula, variação antigénica, mímica molecular, degradação de IgA. A inibição da fusão fagolisossomal é um mecanismo das bactérias INTRAcelulares (p. 44)."},
+{t:"mc",s:"IV",p:31,q:"Por que citocinas são ativadas as células NK na imunidade inata a bactérias intracelulares?",o:["IL-12 e IL-15","IL-4 e IL-13","IL-10 e TGF-β","IL-5 e IL-17"],e:"As NK são ativadas por ligandos das células infetadas e por IL-12 e IL-15 (de DC e macrófagos); produzem IFN-γ, que ativa o macrófago."},
+{t:"multi",s:"IV",p:37,q:"Que citocinas conduzem principalmente a diferenciação Th1?",o:["IL-12","IFN-γ","IL-4","IL-23"],a:[0,1],e:"Diferenciação Th1: conduzida principalmente pela IL-12 e IFN-γ, em resposta a microrganismos intracelulares."},
+{t:"text",s:"IV",p:38,q:"Qual a principal citocina Th1, responsável pela ativação do macrófago?",a:["ifn-γ","ifn-gama","ifn gama","ifng","interferao gama","interferon gama","ifn-g","ifn γ","ifnγ","interferao-gama","interferon gamma"],show:"IFN-γ",e:"Principal função Th1: ativação do macrófago. A principal citocina Th1 é o IFN-γ, que também inibe o desenvolvimento de Th2 e Th17."},
+{t:"mc",s:"IV",p:40,q:"Que ligando expresso pelas células Tc se liga ao recetor de morte Fas?",o:["FasL","CD40L","CD28","PD-1"],e:"As Tc podem expressar FasL, que se liga ao Fas → ativação da cascata das caspases → apoptose."},
+{t:"mc",s:"IV",p:42,q:"Quando microrganismos intracelulares difíceis de eliminar (ex.: M. tuberculosis) causam DTH crónica, forma-se:",o:["Granulomas","Exsudado purulento","Imunocomplexos circulantes","Anafilaxia"],e:"Efeitos nefastos de bactérias intracelulares: DTH crónica (hipersensibilidade tipo IV) com formação de granulomas."},
+{t:"mc",s:"IV",p:46,q:"Que mecanismo de escape usa o Cryptococcus neoformans?",o:["Inibe a síntese de IL-12 e promove a síntese de IL-10","Degrada IgA","Faz variação antigénica (antigenic shift)","Inibe a expressão de MHC II"],e:"Alguns fungos (ex.: Cryptococcus neoformans) inibem a síntese de IL-12 e promovem a de IL-10, inibindo a ativação do macrófago."},
+{t:"text",s:"IV",p:47,q:"Através de que recetor as células dendríticas reconhecem fungos e secretam IL-6 e IL-23?",a:["dectina-1","dectina 1","dectina1","dectina"],show:"Dectina-1",e:"As células dendríticas reconhecem fungos através da Dectina-1 e secretam IL-6 e IL-23, que induzem diferenciação Th17."},
+{t:"mc",s:"IV",p:49,q:"Que células produzem principalmente os interferões tipo I (IFN-α e IFN-β)?",o:["Células dendríticas plasmacitoides","Linfócitos B","Eosinófilos","Mastócitos"],e:"Interferões tipo I (IFN-α e IFN-β) bloqueiam a infeção por vírus antes da produção de anticorpos; sintetizados principalmente por DC plasmacitoides."},
+{t:"tf",s:"IV",p:50,q:"As células NK são ativadas para matar quando a expressão de MHC de classe I está inibida.",a:true,e:"Muitos vírus inibem o MHC I para escapar às Tc; as NK são ativadas para a morte celular quando a expressão de MHC I é inibida."},
+{t:"tf",s:"IV",p:51,q:"Os anticorpos erradicam a infeção viral já estabelecida dentro das células.",a:false,e:"Os anticorpos bloqueiam a entrada de vírus e previnem a infeção inicial e a disseminação, mas NÃO erradicam a infeção intracelular por falta de acesso. Isso cabe às Tc (p. 52)."},
+{t:"mc",s:"IV",p:54,q:"Que vírus é dado como exemplo de deposição de imunocomplexos (hipersensibilidade tipo III)?",o:["Vírus da hepatite B","Vírus Epstein-Barr","HIV","Influenza"],e:"Efeitos nefastos da infeção viral: pode ocorrer deposição de imunocomplexos (tipo III) – vírus da hepatite B."},
+{t:"mc",s:"IV",p:55,q:"O «antigenic shift» resulta de:",o:["Recombinação","Mutações pontuais","Degradação de IgA","Inibição do MHC I"],e:"Variação antigénica: antigenic drift (mutações) e antigenic shift (recombinação)."},
+{t:"mc",s:"IV",p:56,q:"Que percentagem da população mundial sofre de doença parasitária, segundo os slides?",o:["30%","5%","60%","90%"],e:"Parasitas: alta morbilidade e mortalidade, sobretudo em países em desenvolvimento (30% da população mundial sofre de doença parasitária)."},
+{t:"mc",s:"IV",p:60,q:"Que citocina Th2 recruta e ativa eosinófilos?",o:["IL-5","IL-4","IL-12","IL-17"],e:"Funções Th2: IL-4 – switching para IgE e desenvolvimento Th2; IL-5 – recrutamento e ativação de eosinófilos; IL-4 + IL-13 – ativação alternativa do macrófago."},
+{t:"text",s:"IV",p:59,q:"Que citocina conduz principalmente a diferenciação Th2?",a:["il-4","il4","il 4","interleucina 4","interleucina-4"],show:"IL-4",e:"Diferenciação Th2: conduzida principalmente por IL-4 (produzida por mastócitos e ILC), em resposta a helmintas e alergénios."},
+{t:"mc",s:"IV",p:63,q:"Qual o primeiro registo de vacinação?",o:["Edward Jenner, varíola, 1796","Louis Pasteur, raiva, 1885","Peter Medawar, 1940","SARS-CoV-2, 2020"],e:"1º registo de vacinação: Edward Jenner (varíola, 1796)."},
+{t:"mc",s:"IV",p:67,q:"Porque se conjugam antigénios polissacarídicos (pneumococcus, H. influenzae) com proteínas?",o:["Para despoletar uma resposta T-dependente","Para os tornar endotoxinas","Para impedir a resposta humoral","Para os apresentar por MHC I"],e:"Antigénios polissacarídicos podem ser conjugados com proteínas para despoletar uma resposta T-dependente – vacinas conjugadas."},
+{t:"multi",s:"IV",p:67,q:"Para que doenças causadas por toxinas são importantes as vacinas de subunidades (toxinas inativadas)?",o:["Tétano","Difteria","Varíola","Influenza"],a:[0,1],e:"Vacinas de subunidades (antigénios purificados ou toxinas inativadas): importantes na prevenção de doenças causadas por toxinas, como tétano e difteria."},
+{t:"mc",s:"IV",p:69,q:"Qual foi o primeiro exemplo de vacina de RNA indicado?",o:["SARS-CoV-2","Influenza","Varíola","Poliomielite"],e:"Vacinas de RNA: primeiro exemplo SARS-CoV-2; RNAm codificante para antigénio viral, encapsulado em nanopartículas."},
+{t:"mc",s:"IV",p:70,q:"Que adjuvante é indicado como promotor das respostas das células B?",o:["Gel de hidróxido de alumínio","Squalene","IL-12","LPS"],e:"Adjuvantes: gel de hidróxido de alumínio (promove respostas B) e Squalene (formulação lipídica que pode ativar fagócitos). Alternativa: IL-12."},
+{t:"tf",s:"IV",p:66,q:"As vacinas atenuadas são consideradas a melhor alternativa porque desenvolvem imunidade protetora sem causar doença.",a:true,e:"Administração do agente atenuado por redução da virulência – melhor alternativa: desenvolve imunidade protetora sem causar doença."},
+
+/* ---------- DISFUNÇÕES IMUNITÁRIAS ---------- */
+{t:"mc",s:"DI",p:5,q:"A hipersensibilidade de tipo I é mediada por:",o:["IgE","IgG/IgM contra células","Imunocomplexos","Células T"],e:"Tipo I – imediata (IgE); Tipo II – citotóxica (IgG/IgM); Tipo III – imunocomplexos; Tipo IV – retardada (células)."},
+{t:"mc",s:"DI",p:5,q:"A hipersensibilidade de tipo IV é:",o:["Retardada, mediada por células","Imediata, mediada por IgE","Citotóxica, mediada por IgG/IgM","Mediada por imunocomplexos"],e:"Tipo IV – retardada (mediada por células)."},
+{t:"mc",s:"DI",p:11,q:"Quanto tempo após a exposição surge a fase tardia da hipersensibilidade tipo I?",o:["2–8 horas","Minutos","1–2 semanas","24–72 horas"],e:"Tipo I: fase imediata (minutos) – desgranulação, mediadores pré-formados (histamina); fase tardia (2–8 horas) – inflamação celular (neutrófilos e eosinófilos), mediadores de nova síntese (leucotrienos)."},
+{t:"mc",s:"DI",p:12,q:"O que é a SRS-A (substância de reação lenta da anafilaxia)?",o:["Leucotrienos","Histamina","Um tetrapéptido que atrai eosinófilos","Tromboxanos"],e:"SRS-A: leucotrienos produzidos nas reações anafiláticas. ECF-A: tetrapéptido que atrai eosinófilos. Tromboxanos: agregam plaquetas."},
+{t:"tf",s:"DI",p:12,q:"A IL-4 induz a mudança de classe das células B para plasmócitos produtores de IgE.",a:true,e:"Citocinas libertadas pelas células T amplificam a resposta; p. ex., a IL-4 induz a mudança de classe para plasmócitos produtores de IgE."},
+{t:"mc",s:"DI",p:15,q:"Por que razão a penicilina é referida como hapteno na anafilaxia?",o:["Precisa de se ligar a proteínas humanas para causar reação","É uma proteína grande e complexa","Ativa diretamente o complemento","É um superantigénio"],e:"A penicilina é um hapteno: precisa de se ligar a proteínas humanas para causar reação. Causas comuns de anafilaxia: amendoins, veneno de abelha, marisco, penicilina."},
+{t:"text",s:"DI",p:16,q:"Mutações no gene que codifica o recetor de que interleucina predispõem fortemente para atopia?",a:["il-4","il4","il 4","interleucina 4","interleucina-4"],show:"IL-4",e:"Mutações no gene do recetor da IL-4 predispõem fortemente para atopia, porque aumentam a eficácia da IL-4."},
+{t:"mc",s:"DI",p:17,q:"O que propõe a «hipótese da higiene»?",o:["A exposição precoce a certos microrganismos protege das doenças atópicas","A higiene excessiva diminui as alergias","Os países em desenvolvimento têm mais asma","As alergias são exclusivamente genéticas"],e:"Hipótese da higiene: as pessoas expostas a certos microrganismos no início da infância estão protegidas das doenças atópicas; a sua erradicação nos países desenvolvidos levou ao aumento de alergias e autoimunidade."},
+{t:"multi",s:"DI",p:18,q:"O que provoca a dessensibilização crónica?",o:["Produção de anticorpos bloqueadores IgA e IgG","Indução de Treg produtoras de IL-10","Redução da síntese de IgE","Aumento imediato da IgE"],a:[0,1,2],e:"Dessensibilização crónica: administração semanal prolongada do antigénio; estimula IgA e IgG bloqueadores e induz Treg a produzir IL-10, que reduz a síntese de IgE."},
+{t:"tf",s:"DI",p:18,q:"Após uma dessensibilização aguda, quando o fármaco é suspenso, o estado de hipersensibilidade desaparece definitivamente.",a:false,e:"Na dessensibilização aguda, quando o fármaco é suspenso e eliminado, a hipersensibilidade REGRESSA porque os níveis de IgE específica permanecem elevados."},
+{t:"text",s:"DI",p:20,q:"Que anticorpo anti-IgE é referido no tratamento da hipersensibilidade tipo I?",a:["omalizumab","omalizumabe"],show:"Omalizumab",e:"Tratamento tipo I: epinefrina, anti-histamínicos, corticosteroides, anti-IgE (omalizumab)."},
+{t:"text",s:"DI",p:27,q:"Que teste de diagnóstico é indicado para a hipersensibilidade tipo II?",a:["coombs","teste de coombs","coombs direto","teste de coombs direto"],show:"Teste de Coombs direto",e:"Tipo II: exemplos – anemia hemolítica, reação transfusional, incompatibilidade Rh. Diagnóstico: teste de Coombs direto."},
+{t:"multi",s:"DI",p:27,q:"Quais são exemplos de hipersensibilidade tipo II?",o:["Anemia hemolítica","Reação transfusional","Incompatibilidade Rh (eritroblastose fetal)","Doença do soro","Dermatite de contacto ao níquel"],a:[0,1,2],e:"Tipo II: anemia hemolítica, reação transfusional, incompatibilidade Rh. Doença do soro é tipo III; dermatite de contacto é tipo IV."},
+{t:"tf",s:"DI",p:28,q:"Na hipersensibilidade tipo III, os antigénios circulam livremente (não estão ligados às membranas celulares).",a:true,e:"Tipo III: os Ag circulam livremente; no tipo II estavam ligados ou faziam parte das membranas celulares."},
+{t:"mc",s:"DI",p:30,q:"Na reação de Arthus, quando ocorre o pico de edema e hemorragia após a injeção do antigénio?",o:["3 a 6 horas","Minutos","24 a 72 horas","1 a 2 semanas"],e:"Reação de Arthus: inflamação localizada por deposição de imunocomplexos, com edema e hemorragia intensos, pico 3 a 6 horas após a injeção."},
+{t:"mc",s:"DI",p:31,q:"Para evitar reações de Arthus, qual deve ser o intervalo mínimo entre imunizações contra o tétano no mesmo local?",o:["5 anos","6 meses","1 ano","10 dias"],e:"Imunizações contra o tétano: se administradas no mesmo local, os intervalos devem ser de pelo menos 5 anos."},
+{t:"multi",s:"DI",p:33,q:"Quais destes são referidos como causas de doença do soro?",o:["Antitoxina diftérica produzida em cavalos","Antiveneno de cobra produzido em cavalos","Globulina antitimócito de coelho ou cavalo","Pólen de gramíneas"],a:[0,1,2],e:"Doença do soro: exantema por penicilinas (ampicilina), globulina antitimócito de coelho ou cavalo, antitoxina diftérica e antiveneno de cobra produzidos em cavalos."},
+{t:"mc",s:"DI",p:34,q:"Porque é que muitas doenças por imunocomplexos afetam principalmente o rim?",o:["Os pequenos capilares dos glomérulos são suscetíveis à deposição de complexos","O rim produz IgE","O rim não tem complemento","O rim é um órgão linfoide primário"],e:"Muitas doenças por imunocomplexos afetam o rim porque os pequenos capilares dos glomérulos são particularmente suscetíveis à deposição de complexos."},
+{t:"mc",s:"DI",p:35,q:"Qual o tempo de início típico da hipersensibilidade tipo III?",o:["1–2 semanas após a exposição","Minutos","2–8 horas","24–72 horas"],e:"Tipo III – característica: início retardado (1–2 semanas após a exposição). Exemplos: doença do soro, glomerulonefrite pós-estreptocócica, LES, pulmão do agricultor."},
+{t:"tf",s:"DI",p:36,q:"A hipersensibilidade tipo IV pode ser transferida pelo soro.",a:false,e:"Tipo IV: causada por células T, não por anticorpos; pode ser transferida por células T sensibilizadas, NÃO pelo soro."},
+{t:"mc",s:"DI",p:40,q:"No teste da tuberculina, quando se desenvolvem a induração e o eritema?",o:["Entre as 24 h e as 72 h","Em minutos","Após 2–8 horas","Após 1–2 semanas"],e:"Hipersensibilidade tipo tuberculínico: a induração e o eritema desenvolvem-se entre as 24 h e as 72 h."},
+{t:"tf",s:"DI",p:41,q:"Um teste cutâneo de tuberculina positivo confirma a presença de doença ativa.",a:false,e:"Um teste positivo indica que a pessoa foi infetada, mas NÃO confirma a presença de doença ativa."},
+{t:"mc",s:"DI",p:42,q:"No eritema multiforme, Stevens-Johnson e necrólise epidérmica tóxica, que células atacam os queratinócitos?",o:["Células T CD8 citotóxicas","Mastócitos","Plasmócitos","Neutrófilos"],e:"EM, SJS e NET: células T CD8 citotóxicas atacam os queratinócitos. EM é a forma mais ligeira e a NET a mais grave (tratamento numa unidade de queimados)."},
+{t:"multi",s:"DI",p:43,q:"Quais são exemplos de hipersensibilidade tipo IV?",o:["Dermatite de contacto (níquel, hera venenosa)","Teste cutâneo da tuberculina","Síndrome de Stevens-Johnson","Anafilaxia ao amendoim","Reação transfusional"],a:[0,1,2],e:"Tipo IV: dermatite de contacto, teste da tuberculina, SJS, NET. Atraso de 1–3 dias após a exposição."},
+{t:"mc",s:"DI",p:48,q:"Onde ocorre a tolerância central das células T?",o:["Timo","Medula óssea","Gânglios linfáticos","Baço"],e:"A tolerância central ocorre no timo (células T) e na medula óssea (células B) por deleção clonal. A periférica ocorre fora dos órgãos linfoides primários (anergia, supressão, apoptose)."},
+{t:"mc",s:"DI",p:50,q:"Como se designa a sobrevivência das células T que reconhecem o MHC próprio?",o:["Seleção positiva","Seleção negativa","Anergia","Edição do recetor"],e:"Seleção positiva: sobrevivência das T que reconhecem o MHC próprio. Seleção negativa: eliminação das T fortemente autorreativas."},
+{t:"text",s:"DI",p:52,q:"Como se designa o estado das células T ativadas sem coestimulação (sinal 2), que se tornam não responsivas?",a:["anergia","anergicas","anergica"],show:"Anergia",e:"Anergia: as células T ativadas sem coestimulação (sinal 2) tornam-se não responsivas."},
+{t:"text",s:"DI",p:54,q:"Que mecanismo, exclusivo das células B, permite mudar a cadeia leve para deixar de reconhecer o autoantigénio?",a:["edicao do recetor","edicao de recetor","edicao do receptor","receptor editing"],show:"Edição do recetor",e:"Edição do recetor: mecanismo exclusivo das células B; a célula muda a sua cadeia leve e sobrevive. As células T não sofrem edição do recetor."},
+{t:"tf",s:"DI",p:53,q:"A tolerância das células B é mais completa do que a das células T.",a:false,e:"A tolerância das células B é MENOS completa do que a das células T, razão pela qual muitas doenças autoimunes apresentam autoanticorpos."},
+{t:"multi",s:"DI",p:50,q:"Que citocinas imunossupressoras secretam as Treg?",o:["IL-10","TGF-β","IL-12","IFN-γ"],a:[0,1],e:"As Treg secretam citocinas imunossupressoras (IL-10, TGF-β)."},
+{t:"mc",s:"DI",p:60,q:"A que doença está fortemente associado o HLA-B27 (risco aumentado mais de 100 vezes)?",o:["Espondilite anquilosante","Artrite reumatoide","Diabetes tipo 1","Psoríase"],e:"HLA-B27 – espondilite anquilosante (> 100×); HLA-DR – artrite reumatoide e diabetes tipo 1."},
+{t:"mc",s:"DI",p:61,q:"Que percentagem aproximada das doenças autoimunes ocorre em mulheres?",o:["90%","50%","30%","10%"],e:"Fatores hormonais: aproximadamente 90% das doenças autoimunes ocorrem em mulheres; os estrogénios podem alterar o repertório B e aumentar a formação de anticorpos."},
+{t:"multi",s:"DI",p:62,q:"Que fármacos podem induzir LES?",o:["Procainamida","Hidralazina","Omalizumab","Rituximab"],a:[0,1],e:"Fatores ambientais: certos fármacos (procainamida, hidralazina) podem induzir LES; o tabagismo é fator de risco para artrite reumatoide."},
+{t:"mc",s:"DI",p:63,q:"Qual o exemplo clássico de mimetismo molecular?",o:["Anticorpos contra a proteína M de S. pyogenes que reagem com a miosina cardíaca (febre reumática)","LES induzido pela procainamida","Libertação de DNA após luz UV","Mutação no AIRE"],e:"Mimetismo molecular: anticorpos contra a proteína M de S. pyogenes reagem de forma cruzada com a miosina cardíaca na febre reumática."},
+{t:"mc",s:"DI",p:64,q:"Mutações em que gene causam a síndrome IPEX por deficiência de Treg?",o:["FOXP3","AIRE","BTK","STAT3"],e:"Mutações em AIRE causam poliendocrinopatia autoimune; em FOXP3 causam a síndrome IPEX – ambas por deficiência de Treg."},
+{t:"mc",s:"DI",p:68,q:"A síndrome de Guillain-Barré surge muitas vezes após infeção por:",o:["Campylobacter jejuni","Streptococcus pyogenes","Mycobacterium tuberculosis","Helicobacter pylori"],e:"Guillain-Barré: paralisia aguda ascendente, muitas vezes após infeção por Campylobacter jejuni; autoanticorpos contra gangliosídeos da bainha de mielina."},
+{t:"text",s:"DI",p:68,q:"Na diabetes tipo 1, qual é um antigénio-alvo fundamental (sigla)?",a:["gad","descarboxilase do acido glutamico"],show:"GAD (descarboxilase do ácido glutâmico)",e:"DM1: células T autorreativas destroem as células β; um antigénio-alvo fundamental é a descarboxilase do ácido glutâmico (GAD)."},
+{t:"text",s:"DI",p:70,q:"Que proteína dos cereais induz os sintomas da doença celíaca?",a:["gliadina"],show:"Gliadina",e:"Doença celíaca: sintomas induzidos pela gliadina (trigo, cevada, centeio); destruição dos enterócitos sobretudo por células T citotóxicas."},
+{t:"mc",s:"DI",p:71,q:"Onde se localiza sobretudo a inflamação crónica na doença de Crohn?",o:["Íleo","Cólon retossigmoide","Estômago","Esófago"],e:"Inflamação crónica sobretudo no íleo (doença de Crohn) e no cólon retossigmoide (colite ulcerosa); Th1 e Th17 desreguladas."},
+{t:"mc",s:"DI",p:72,q:"Que alelo de MHC classe I predispõe particularmente à psoríase?",o:["HLA-Cw6","HLA-B27","HLA-DR","HLA-A2"],e:"Psoríase: forte componente genética, sobretudo nos portadores do alelo HLA-Cw6 do MHC de classe I."},
+{t:"mc",s:"DI",p:73,q:"O LES caracteriza-se por autoanticorpos especialmente contra:",o:["DNA de cadeia dupla (dsDNA)","Recetor da TSH","Gangliosídeos","Péptidos citrulinados"],e:"LES: autoanticorpos contra componentes nucleares, especialmente dsDNA; a patologia resulta da deposição de imunocomplexos (tipo III)."},
+{t:"multi",s:"DI",p:74,q:"A artrite reumatoide está associada a:",o:["Fator reumatoide (FR)","Anticorpos anti-péptidos citrulinados (ACPA)","TNF, IL-1 e IL-6","Anti-dsDNA como marcador principal"],a:[0,1,2],e:"AR: sinóvia infiltrada por T, macrófagos e plasmócitos; TNF, IL-1 e IL-6 promovem destruição; associada ao FR e, mais especificamente, aos ACPA."},
+{t:"mc",s:"DI",p:75,q:"Qual o mecanismo de ação do metotrexato?",o:["Inibe a di-hidrofolato redutase (DHFR)","Anticorpo anti-CD20","Neutraliza o TNF","Inibe a COX-1 e COX-2"],e:"Metotrexato: inibe a DHFR, impedindo a divisão dos linfócitos; supressão medular, teratogénico."},
+{t:"mc",s:"DI",p:75,q:"Qual o principal risco associado aos inibidores do TNF (etanercept, infliximab, adalimumab)?",o:["Reativação da tuberculose latente e outras infeções graves","Hemorragia gastrointestinal","LEMP e reativação do VHB","Teratogenicidade"],e:"Inibidores do TNF: risco de reativação da tuberculose latente e de outras infeções graves."},
+{t:"mc",s:"DI",p:75,q:"Rituximab e ocrelizumab atuam contra:",o:["CD20 nas células B","IL-17","TNF","IL-12/IL-23"],e:"Inibidores das células B (rituximab, ocrelizumab): anticorpos contra o CD20, levando à depleção das células B; risco de LEMP e reativação do VHB."},
+{t:"tf",s:"DI",p:80,q:"As imunodeficiências secundárias são globalmente mais comuns do que as primárias.",a:true,e:"As imunodeficiências primárias também se designam erros inatos da imunidade; as secundárias são globalmente mais comuns."},
+{t:"mc",s:"DI",p:82,q:"Infeções invasivas recorrentes por Neisseria sugerem deficiência de:",o:["Componentes terminais do complemento","Anticorpos","Células T","Fagócitos"],e:"Padrões de infeção: anticorpos – sinusite, otite, pneumonia; T – virais, fúngicas, oportunistas; complemento terminal (C5–C9) – Neisseria; fagócitos – infeções profundas e abcessos."},
+{t:"mc",s:"DI",p:82,q:"Sinusite bacteriana, otite e pneumonia recorrentes sugerem sobretudo:",o:["Deficiência de anticorpos","Deficiência de células T","Deficiência dos componentes terminais do complemento","Deficiência de C1 inibidor"],e:"Deficiência de anticorpos: sinusite bacteriana, otite e pneumonia recorrentes (S. pneumoniae, H. influenzae – p. 93)."},
+{t:"mc",s:"DI",p:84,q:"Até que idade a maior parte das IgG em circulação no bebé é de origem materna?",o:["6 meses","1 mês","2 anos","5 anos"],e:"Até aos 6 meses, a maior parte das IgG em circulação são de origem materna; a produção própria de IgG e IgA só atinge níveis protetores por volta de 1 ano."},
+{t:"mc",s:"DI",p:89,q:"Uma deficiência do inibidor de C1 causa:",o:["Angioedema hereditário","Infeção invasiva por Neisseria","Infeção piogénica grave","Doença granulomatosa crónica"],e:"Inibidor de C1 → perda de regulação → angioedema hereditário. C3 → opsonização reduzida → infeção piogénica. C5–C9 → MAC comprometido → Neisseria."},
+{t:"text",s:"DI",p:91,q:"Que enzima está defeituosa na doença granulomatosa crónica?",a:["nadph oxidase","nadph oxidade","nadph-oxidase","oxidase nadph"],show:"NADPH oxidase",e:"Doença granulomatosa crónica: defeito da NADPH oxidase → menos ROS → destruição intracelular comprometida (S. aureus, Serratia, Burkholderia, Aspergillus)."},
+{t:"mc",s:"DI",p:90,q:"A síndrome de Chédiak–Higashi resulta de:",o:["Tráfego lisossómico defeituoso","Destruição oxidativa defeituosa","Recrutamento tecidular defeituoso","Células insuficientes"],e:"Neutropenia – células insuficientes; deficiência de adesão leucocitária – recrutamento defeituoso; DGC – destruição oxidativa; Chédiak–Higashi – tráfego lisossómico defeituoso."},
+{t:"text",s:"DI",p:94,q:"Variantes patogénicas em que gene causam a agamaglobulinemia ligada ao X (doença de Bruton)?",a:["btk"],show:"BTK",e:"Doença de Bruton: variantes em BTK; falha na progressão de pré-B para B maduras; todas as classes de anticorpos muito reduzidas."},
+{t:"mc",s:"DI",p:98,q:"Na síndrome de hiper-IgM clássica ligada ao X, qual é a deficiência?",o:["Ligando CD40 (CD40L)","BTK","NADPH oxidase","STAT3"],e:"Hiper-IgM: deficiência do CD40L → mudança de classe comprometida; IgG, IgA e IgE baixas, IgM normal ou aumentada; número de B preservado."},
+{t:"tf",s:"DI",p:99,q:"Na CVID, um número normal de células B garante produção normal de anticorpos.",a:false,e:"Distinção fundamental na CVID: número normal de células B ≠ produção normal de anticorpos. Apresentação pode ocorrer na adolescência ou idade adulta."},
+{t:"mc",s:"DI",p:101,q:"Qual o único tratamento curativo da SCID indicado nos slides?",o:["Transplante de medula óssea","Substituição de imunoglobulinas","Antibioterapia profilática","Vacinas vivas"],e:"SCID: deficiência de células T e B; sintomas nos primeiros meses de vida, muitas vezes fatal; único tratamento curativo – transplante de medula óssea."},
+{t:"text",s:"DI",p:103,q:"No rastreio neonatal da SCID, que marcador (sigla) em níveis baixos indica menor produção de células T recém-geradas?",a:["trec","trecs"],show:"TREC (círculos de excisão do recetor da célula T)",e:"O rastreio neonatal pode detetar níveis baixos de TREC, que indicam menor produção de células T recém-geradas."},
+{t:"tf",s:"DI",p:103,q:"Na SCID devem evitar-se vacinas vivas.",a:true,e:"Princípios de gestão da SCID: prevenir e tratar infeções, evitar vacinas vivas e restaurar a imunidade (transplante de células estaminais hematopoiéticas)."},
+{t:"mc",s:"DI",p:104,q:"A síndrome de DiGeorge está habitualmente associada a que deleção?",o:["22q11.2","Xq21","6p21","12p13"],e:"DiGeorge: deleção 22q11.2; afeta timo (deficiência T), paratiroides (hipocalcemia), estruturas cardiovasculares e palato."},
+{t:"mc",s:"DI",p:106,q:"Na síndrome de hiper-IgE (síndrome de Job), que sinalização está defeituosa?",o:["STAT3","BTK","CD40L","FOXP3"],e:"Síndrome de Job: sinalização dependente de STAT3 defeituosa → diferenciação Th17 comprometida; infeções estafilocócicas cutâneas, eczema, IgE elevada, eosinofilia."},
+{t:"mc",s:"DI",p:109,q:"A asplenia aumenta o risco de infeção grave por:",o:["Bactérias encapsuladas","Vírus","Fungos","Protozoários"],e:"Asplenia: perda das funções imunitárias e de depuração do baço → infeção grave por bactérias encapsuladas."},
+{t:"mc",s:"DI",p:109,q:"Que defesa fica comprometida na insuficiência hepática avançada?",o:["Síntese de complemento","Produção de neutrófilos","Produção de células T","Produção de IgE"],e:"Insuficiência hepática avançada → síntese reduzida de complemento → maior suscetibilidade a infeção bacteriana."},
+{t:"multi",s:"DI",p:79,q:"Quais são exemplos de imunodeficiência FISIOLÓGICA?",o:["Imunossenescência","Hipogamaglobulinemia do recém-nascido","Infeção por VIH","SCID"],a:[0,1],e:"Imunodeficiência fisiológica: imunossenescência e hipogamaglobulinemia do recém-nascido. VIH é secundária; SCID é primária."},
+{t:"multi",s:"DI",p:108,q:"Que agentes patogénicos são associados ao VIH?",o:["Pneumocystis jirovecii","Espécies de Candida","Citomegalovírus","Complexo Mycobacterium avium","Campylobacter jejuni"],a:[0,1,2,3],e:"VIH: perda da coordenação das T CD4; agentes associados – Pneumocystis jirovecii, Candida, citomegalovírus, complexo Mycobacterium avium, Cryptosporidium."},
+
+/* ---------- IMUNIDADE TUMORAL ---------- */
+{t:"mc",s:"IT",p:8,q:"Quando começa a atrofia do timo?",o:["Durante a puberdade","Aos 60 anos","À nascença","Na menopausa"],e:"O timo (fonte das células T) começa a atrofiar durante a puberdade; aos 60 anos dependemos sobretudo das T de memória."},
+{t:"text",s:"IT",p:10,q:"Dê um exemplo de molécula imunossupressora libertada pelos tumores.",a:["tgf-β","tgf-beta","tgf beta","tgfb","tgf-b","tgfβ","tgf β"],show:"TGF-β",e:"Evasão à destruição pelo sistema imune: libertação de moléculas imunossupressoras (ex.: TGF-β)."},
+{t:"tf",s:"IT",p:15,q:"Doentes com HIV ou transplantados (imunossupressão) têm maior suscetibilidade de desenvolver tumores.",a:true,e:"Introdução à imunidade tumoral: doentes com HIV ou transplantados têm maior suscetibilidade de desenvolver tumores."},
+{t:"mc",s:"IT",p:17,q:"Quais são os principais efetores da imunidade tumoral?",o:["Linfócitos T citotóxicos CD8+ (CTLs)","Linfócitos B","Mastócitos","Eosinófilos"],e:"Os linfócitos T citotóxicos CD8+ (CTLs) são os principais efetores do controlo tumoral."},
+{t:"tf",s:"IT",p:21,q:"A presença de TILs (Tumor Infiltrating Lymphocytes) correlaciona-se com pior prognóstico.",a:false,e:"Os TILs correlacionam-se com MELHOR prognóstico."},
+{t:"mc",s:"IT",p:28,q:"Que células tumorais as NK reconhecem?",o:["Células com expressão reduzida de MHC I","Células com expressão aumentada de MHC II","Células revestidas por IgE","Células com elevado CEA"],e:"Imunidade inata: NK reconhecem células tumorais com expressão reduzida de MHC I; M1 promovem destruição tumoral, M2 promovem crescimento."},
+{t:"tf",s:"IT",p:29,q:"Os macrófagos M2 podem promover o crescimento tumoral.",a:true,e:"Os M1 classicamente ativados podem matar muitos tipos de células tumorais, enquanto os M2 podem promover o crescimento tumoral."},
+{t:"multi",s:"IT",p:33,q:"Porque é que a resposta imune falha na prevenção do crescimento tumoral?",o:["Os tumores desenvolvem mecanismos para contornar a resposta","Os tumores perdem a expressão de antigénios reconhecidos","O rápido crescimento sobrecarrega o sistema imune","Os tumores expressam mais MHC I"],a:[0,1,2],e:"Três razões: mecanismos de contornar a resposta; perda de antigénios (tumores menos imunogénicos – vantagem seletiva); rápido crescimento que sobrecarrega o sistema imune."},
+{t:"text",s:"IT",p:38,q:"Como se designam os antigénios tumor-específicos codificados por genes mutados?",a:["neoantigenios","neoantigenio","neoantigenos","neo-antigenios"],show:"Neoantigénios",e:"Os antigénios tumorais dividem-se em tumor-específicos (neoantigénios) e associados ao tumor."},
+{t:"multi",s:"IT",p:42,q:"Que afirmações sobre neoantigénios são corretas?",o:["Não existem em células normais","A maioria são mutações pontuais ou deleções","Só são reconhecidos se os péptidos mutados se ligarem ao MHC do hospedeiro","São reconhecidos como «self»"],a:[0,1,2],e:"Neoantigénios: proteínas de genes mutados, não existem em células normais, maioria mutações pontuais ou deleções (ex.: p53, RAS), reconhecidos como «não-self», só se ligarem ao MHC do hospedeiro."},
+{t:"mc",s:"IT",p:46,q:"Qual destes é um vírus de RNA oncogénico indicado?",o:["HTLV-1","HPV","EBV","HBV"],e:"Vírus de DNA: HPV, HBV, HCV, EBV, HHV-8. Vírus de RNA: HTLV-1. (Lista conforme o slide.)"},
+{t:"mc",s:"IT",p:48,q:"A que família pertence o vírus Epstein-Barr (EBV)?",o:["Herpesvírus","Papilomavírus","Retrovírus","Hepadnavírus"],e:"EBV: membro da família dos herpesvírus; infeta células da orofaringe e linfócitos B; >95% da população mundial teve contacto."},
+{t:"multi",s:"IT",p:51,q:"Quais são HPV de alto risco?",o:["HPV16","HPV18","HPV6","HPV11"],a:[0,1],e:"Alto risco: HPV16 e 18 (75% das lesões pré-neoplásicas e neoplásicas). Baixo risco: HPV6, 11 (verrugas, condilomas)."},
+{t:"multi",s:"IT",p:53,q:"Que proteínas do HPV são sobre-expressas nas lesões malignas, imortalizando e transformando as células?",o:["E6","E7","CEA","HER2"],a:[0,1],e:"Nas lesões malignas o genoma do HPV integra-se e há sobre-expressão de E6 e E7, que inativam proteínas inibidoras do ciclo celular."},
+{t:"tf",s:"IT",p:53,q:"Nas lesões benignas e pré-neoplásicas por HPV, o genoma viral está integrado no genoma da célula.",a:false,e:"Nas lesões benignas e pré-neoplásicas o genoma do HPV mantém-se em forma epissómica (NÃO integrada). Integra-se nas lesões malignas estabelecidas."},
+{t:"mc",s:"IT",p:56,q:"Que tumores estão associados ao EBV?",o:["Linfomas de células B e carcinoma da nasofaringe","Cancro do colo do útero","Hepatocarcinoma","Cancro da mama HER2+"],e:"EBV – linfomas de células B e carcinoma da nasofaringe; HPV – colo do útero, orofaringe, anal."},
+{t:"text",s:"IT",p:61,q:"Dê o exemplo de antigénio sobre-expresso por amplificação génica no cancro da mama.",a:["her2","her2/neu","her-2","her 2","her2 neu"],show:"HER2 (HER2/neu)",e:"Antigénios sobre-expressos: proteínas normais exprimidas em excesso (ex.: HER2/neu); amplificação – elevado número de cópias de um gene, ex.: HER2 no cancro da mama."},
+{t:"mc",s:"IT",p:63,q:"A alfafetoproteína (AFP) está elevada em casos de:",o:["Hepatocarcinoma primário e tumores de células germinativas","Tumores do trato gastrointestinal","Linfomas B","Cancro do colo do útero"],e:"Antigénios oncofetais: CEA – tumores do trato gastrointestinal; AFP (hepatócitos fetais) – hepatocarcinoma primário e tumores de células germinativas."},
+{t:"text",s:"IT",p:63,q:"Que antigénio oncofetal (sigla) pode aumentar em tumores do trato gastrointestinal?",a:["cea","antigenio carcinoembrionario"],show:"CEA (antigénio carcinoembrionário)",e:"CEA: produzido durante o desenvolvimento fetal; a sua concentração pode aumentar em tumores do trato gastrointestinal, benignos ou malignos."},
+{t:"multi",s:"IT",p:71,q:"Que checkpoints imunes são referidos?",o:["CTLA-4","PD-1","CD40L","TAP-1"],a:[0,1],e:"Importância da exaustão de T cells e checkpoints imunes (CTLA-4, PD-1)."},
+{t:"tf",s:"IT",p:43,q:"Doentes com maior «mutational burden» têm melhores respostas T e beneficiam mais de terapias ativadoras de células T.",a:true,e:"Relação entre mutational burden e resposta imunitária: estes doentes têm melhores respostas T e beneficiam mais de terapias ativadoras de células T."},
+
+/* ---------- INVESTIGAÇÃO EM MACRÓFAGOS ---------- */
+{t:"multi",s:"MA",p:2,q:"Que estímulos ativam os macrófagos pela via ALTERNATIVA?",o:["IL-4","IL-13","LPS","IFN-γ"],a:[0,1],e:"Ativação pela via clássica: LPS, IFN-γ. Ativação pela via alternativa: IL-4, IL-13."},
+{t:"text",s:"MA",p:9,q:"Que reagente se adiciona aos sobrenadantes para quantificar o NO produzido?",a:["griess","reagente de griess"],show:"Reagente de Griess",e:"Os sobrenadantes são transferidos para uma placa nova a que se adiciona o reagente de Griess; a placa com os macrófagos é usada para a reação de MTT."},
+{t:"mc",s:"MA",p:12,q:"No ensaio de viabilidade celular, em que é reduzido o MTT nas mitocôndrias viáveis?",o:["Formazano","Nitrito","Citrulina","Peroxinitrito"],e:"Quantificação da viabilidade: redução do MTT a formazano nas mitocôndrias viáveis."},
+{t:"mc",s:"MA",p:13,q:"No ensaio de NO, qual é o controlo positivo?",o:["Macrófagos M0 + LPS","Meio de cultura sozinho","Macrófagos + meio","Meio + composto"],e:"Controlo positivo: M0 + LPS (100% produção); M0 + meio: produção basal; controlo negativo: meio (0%); brancos: meio + composto."},
+{t:"text",s:"MA",p:13,q:"Se a produção de NO de um composto for 40% do controlo, qual a % de inibição da produção de NO?",a:["60","60%"],show:"60%",e:"Fórmula do slide: Inibição da produção de NO = 100 − % de produção de NO. Logo 100 − 40 = 60%."},
+{t:"mc",s:"MA",p:4,q:"Que enzima é responsável pela produção de NO nos macrófagos ativados por LPS?",o:["iNOS (inducible nitric oxide synthase)","NADPH oxidase","Superóxido dismutase","Mieloperoxidase"],e:"Slide: Inducible Nitric oxide synthase – produção de NO por macrófagos ativados por LPS."}
+];
+
+/* ---------- lógica ---------- */
+const $ = s => document.querySelector(s);
+const TYPE_LABEL = { mc: "Escolha múltipla", multi: "Várias respostas certas", tf: "Verdadeiro / Falso", text: "Resposta escrita" };
+let deck = [], idx = 0, score = 0, answered = false, wrong = [], current = null;
+
+function norm(s) {
+  return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/γ/g, "gama").replace(/β/g, "beta").replace(/ε/g, "epsilon")
+    .replace(/[^a-z0-9%\/ ]+/g, " ").replace(/\s+%/g, "%").replace(/\s+/g, " ").trim();
+}
+function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function pdfLink(q) {
+  const f = SOURCES[q.s].file;
+  if (location.protocol !== "file:") return `<strong>${esc(f)}</strong>, página ${q.p}`;
+  return `<a href="${encodeURI(f)}#page=${q.p}" target="_blank" rel="noopener">${f}</a>, página ${q.p}`;
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+
+/* setup */
+const srcList = $("#srcList");
+for (const [k, v] of Object.entries(SOURCES)) {
+  const n = Q.filter(q => q.s === k).length;
+  srcList.insertAdjacentHTML("beforeend",
+    `<label class="chk"><input type="checkbox" name="src" value="${k}" checked> <span>${esc(v.name)} <span class="hint">(${esc(v.file)} · ${n} perguntas)</span></span></label>`);
+}
+function pool() {
+  const srcs = [...document.querySelectorAll("input[name=src]:checked")].map(i => i.value);
+  const types = [...document.querySelectorAll("input[name=type]:checked")].map(i => i.value);
+  return Q.filter(q => srcs.includes(q.s) && types.includes(q.t));
+}
+function updateAvail() {
+  const p = pool(), n = p.length, seen = getSeen();
+  const novas = p.filter(q => !seen.has(q.q)).length;
+  $("#avail").textContent = `${n} perguntas com estes filtros · ${novas} ainda não vistas (saem primeiro; quando acabarem, o ciclo recomeça).`;
+  $("#start").disabled = n === 0;
+}
+document.querySelectorAll("#setup input").forEach(i => i.addEventListener("change", updateAvail));
+updateAvail();
+
+function startWith(list, keepOrder) {
+  deck = keepOrder ? list : shuffle(list); idx = 0; score = 0; wrong = [];
+  $("#setup").classList.add("hidden"); $("#result").classList.add("hidden"); $("#quiz").classList.remove("hidden");
+  show();
+}
+/* memória das perguntas já vistas (fica guardada no browser) */
+
+function getSeen() { try { return new Set(JSON.parse(localStorage.getItem("quizImunoSeen") || "[]")); } catch { return new Set(); } }
+function saveSeen(s) { try { localStorage.setItem("quizImunoSeen", JSON.stringify([...s])); } catch {} }
+function markSeen(q) { const s = getSeen(); s.add(q.q); saveSeen(s); }
+
+$("#start").onclick = () => {
+  const n = +$("#num").value;
+  const all = pool();
+  let seen = getSeen();
+  let fresh = shuffle(all.filter(q => !seen.has(q.q)));
+  const need = n || all.length;
+  if (fresh.length < need) {
+    /* esgotaram-se as novas: recomeça o ciclo para estes filtros */
+    all.forEach(q => seen.delete(q.q)); saveSeen(seen);
+    const rest = shuffle(all.filter(q => !fresh.includes(q)));
+    fresh = fresh.concat(rest);
+  }
+  startWith(fresh.slice(0, need), true);
+};
+$("#resetSeen").onclick = () => { saveSeen(new Set()); updateAvail(); };
+
+function show() {
+  answered = false;
+  const q = deck[idx];
+  markSeen(q);
+  current = { q };
+  $("#prog").style.width = (idx / deck.length * 100) + "%";
+  $("#count").textContent = `Pergunta ${idx + 1} de ${deck.length}`;
+  $("#score").textContent = `Certas: ${score}`;
+  $("#qtype").textContent = TYPE_LABEL[q.t];
+  $("#qtext").textContent = q.q;
+  $("#feedback").innerHTML = "";
+  $("#check").classList.remove("hidden"); $("#next").classList.add("hidden");
+  const box = $("#answers"); box.innerHTML = "";
+
+  if (q.t === "mc" || q.t === "multi") {
+    const correct = q.t === "mc" ? [q.a ?? 0] : q.a;
+    current.opts = shuffle(q.o.map((txt, i) => ({ txt, ok: correct.includes(i) })));
+    const type = q.t === "mc" ? "radio" : "checkbox";
+    current.opts.forEach((o, i) => box.insertAdjacentHTML("beforeend",
+      `<label class="opt"><input type="${type}" name="ans" value="${i}"> <span>${esc(o.txt)}</span></label>`));
+    if (q.t === "multi") box.insertAdjacentHTML("beforeend", `<p class="hint">Seleciona todas as opções corretas.</p>`);
+  } else if (q.t === "tf") {
+    current.opts = [{ txt: "Verdadeiro", ok: q.a === true }, { txt: "Falso", ok: q.a === false }];
+    current.opts.forEach((o, i) => box.insertAdjacentHTML("beforeend",
+      `<label class="opt"><input type="radio" name="ans" value="${i}"> <span>${o.txt}</span></label>`));
+  } else {
+    box.innerHTML = `<label for="txt" class="hint">Escreve a tua resposta (acentos e maiúsculas não contam):</label><input type="text" id="txt" autocomplete="off">`;
+    setTimeout(() => $("#txt").focus(), 0);
+  }
+}
+
+$("#answerForm").onsubmit = e => {
+  e.preventDefault();
+  if (answered) { next(); return; }
+  const q = current.q;
+  let ok, given;
+  if (q.t === "text") {
+    const v = $("#txt").value;
+    if (!v.trim()) return;
+    const n = norm(v);
+    ok = q.a.some(a => { const na = norm(a); return n === na || (na.length >= 3 && (" " + n + " ").includes(" " + na + " ")); });
+    given = v;
+    $("#txt").disabled = true;
+  } else {
+    const sel = [...document.querySelectorAll("input[name=ans]:checked")].map(i => +i.value);
+    if (!sel.length) return;
+    ok = current.opts.every((o, i) => o.ok === sel.includes(i));
+    given = sel.map(i => current.opts[i].txt).join("; ");
+    document.querySelectorAll("#answers .opt").forEach((el, i) => {
+      el.querySelector("input").disabled = true;
+      if (current.opts[i].ok) el.classList.add("correct");
+      else if (sel.includes(i)) el.classList.add("wrong");
+    });
+  }
+  answered = true;
+  const right = q.t === "text" ? q.show : current.opts.filter(o => o.ok).map(o => o.txt).join("; ");
+  if (ok) score++; else wrong.push({ q, given, right });
+  $("#score").textContent = `Certas: ${score}`;
+  $("#feedback").innerHTML = ok
+    ? `<div class="fb ok"><strong class="t">✔ Certo!</strong>${q.t === "text" ? `Resposta esperada: <strong>${esc(q.show)}</strong><br>` : ""}${esc(q.e)}<div class="src">Fonte: ${pdfLink(q)}</div></div>`
+    : `<div class="fb bad"><strong class="t">✘ Errado</strong>Resposta correta: <strong>${esc(right)}</strong><p style="margin:8px 0 0"><strong>Explicação:</strong> ${esc(q.e)}</p><div class="src">Fonte: ${pdfLink(q)}</div></div>`;
+  $("#check").classList.add("hidden"); $("#next").classList.remove("hidden"); $("#next").focus();
+};
+
+function next() { idx++; if (idx >= deck.length) finish(); else show(); }
+$("#next").onclick = next;
+$("#quit").onclick = finish;
+
+function finish() {
+  const total = answered ? idx + 1 : idx;
+  $("#quiz").classList.add("hidden"); $("#result").classList.remove("hidden");
+  const pct = total ? Math.round(score / total * 100) : 0;
+  $("#final").textContent = `Resultado: ${score} / ${total} (${pct}%)`;
+  $("#retryWrong").classList.toggle("hidden", !wrong.length);
+  $("#review").innerHTML = wrong.length
+    ? `<h3>Perguntas erradas</h3>` + wrong.map(w => `<div class="rev"><strong>${esc(w.q.q)}</strong><br>A tua resposta: ${esc(w.given)}<br>Correta: <strong>${esc(w.right)}</strong><br><span class="hint">${esc(w.q.e)}</span><div class="src">Fonte: ${pdfLink(w.q)}</div></div>`).join("")
+    : (total ? "<p>Sem erros. 👏</p>" : "");
+}
+$("#again").onclick = () => { $("#result").classList.add("hidden"); $("#setup").classList.remove("hidden"); updateAvail(); };
+$("#retryWrong").onclick = () => startWith(wrong.map(w => w.q));
+</script>
+</body>
+</html>
